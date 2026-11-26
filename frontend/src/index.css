@@ -1,0 +1,26 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body { @apply font-sans text-text-primary bg-surface antialiased; }
+  * { @apply border-border; }
+}
+
+@layer components {
+  .btn-primary { @apply bg-brand-blue text-white px-4 py-2 rounded-lg font-medium text-sm hover:bg-brand-blue-dark transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2; }
+  .btn-secondary { @apply bg-surface border border-border text-text-primary px-4 py-2 rounded-lg font-medium text-sm hover:bg-surface-secondary transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2; }
+  .btn-ghost { @apply text-text-secondary px-4 py-2 rounded-lg font-medium text-sm hover:bg-surface-secondary hover:text-text-primary transition-colors duration-150 disabled:opacity-50 inline-flex items-center justify-center gap-2; }
+  .card { @apply bg-surface border border-border rounded-xl shadow-card; }
+  .card-hover { @apply card hover:shadow-card-hover transition-shadow duration-200; }
+  .input { @apply w-full border border-border rounded-lg px-3 py-2 text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-colors duration-150 bg-surface; }
+  .label { @apply block text-xs font-medium text-text-secondary mb-1.5; }
+  .section-title { @apply text-lg font-semibold text-text-primary; }
+  .finding-badge-supported { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-finding-supported-bg text-finding-supported border border-finding-supported/20; }
+  .finding-badge-contradicted { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-finding-contradicted-bg text-finding-contradicted border border-finding-contradicted/20; }
+  .finding-badge-misleading { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-finding-misleading-bg text-finding-misleading border border-finding-misleading/20; }
+  .finding-badge-partial { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-finding-partial-bg text-finding-partial border border-finding-partial/20; }
+  .finding-badge-unverified { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-finding-unverified-bg text-finding-unverified border border-finding-unverified/20; }
+  .finding-badge-opinion { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-finding-opinion-bg text-finding-opinion border border-finding-opinion/20; }
+}
