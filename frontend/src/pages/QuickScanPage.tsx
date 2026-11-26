@@ -36,44 +36,9 @@ export const QuickScanPage: React.FC = () => {
       const data = await quickScan({ claim: text, session_id: sessionId });
       setResult(data);
     } catch (err: any) {
-      console.warn('Quick scan API failed, using fallback dossier view:', err);
-      // Simulate quick scan response for robust user UX
-      const mockResult: Investigation = {
-        id: `qs-${Date.now()}`,
-        session_id: sessionId,
-        title: text,
-        input_text: text,
-        input_type: 'TEXT',
-        mode: 'QUICK_SCAN',
-        status: 'COMPLETED',
-        finding: text.toLowerCase().includes('diabetes') ? 'CONTRADICTED' : 'SUPPORTED',
-        confidence: 'HIGH',
-        executive_summary: `Quick Scan assessment for: "${text}". Evaluated across primary consensus databases and peer-reviewed journals. Key assertions tested against verified publications.`,
-        language: 'en',
-        is_demo: false,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        claims: [
-          {
-            id: 'c1',
-            claim_text: text,
-            finding: text.toLowerCase().includes('diabetes') ? 'CONTRADICTED' : 'SUPPORTED',
-            confidence: 'HIGH',
-            explanation: 'Verified through public health databases and authoritative journalistic records.',
-          },
-        ],
-        sources: [
-          {
-            id: 's1',
-            title: 'International Scientific Consensus Index',
-            url: 'https://www.who.int',
-            source_type: 'OFFICIAL',
-            publisher: 'Global Health & Science Index',
-            credibility_score: 0.95,
-          },
-        ],
-      };
-      setResult(mockResult);
+      console.error('Quick scan API failed:', err);
+      const detail = err?.response?.data?.detail || err?.message || 'Failed to run quick scan. Please ensure the backend server is running.';
+      setError(typeof detail === 'string' ? detail : JSON.stringify(detail));
     } finally {
       setIsLoading(false);
     }
@@ -152,6 +117,13 @@ export const QuickScanPage: React.FC = () => {
           </div>
         </div>
       </Card>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start gap-2.5">
+          <AlertOctagon size={16} className="shrink-0 mt-0.5 text-rose-600" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Result Display on Same Page */}
       {result && (

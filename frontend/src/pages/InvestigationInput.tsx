@@ -91,8 +91,8 @@ export const InvestigationInput: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Error starting investigation:', err);
-      // Fallback demo redirect
-      navigate('/demo');
+      const detail = err?.response?.data?.detail || err?.message || 'Failed to run investigation. Please ensure the backend server is running.';
+      setError(typeof detail === 'string' ? detail : JSON.stringify(detail));
     } finally {
       setIsLoading(false);
     }

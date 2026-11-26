@@ -148,7 +148,7 @@ class InvestigationPipeline:
                     id=str(uuid.uuid4()),
                     claim_id=claim_id,
                     source_id=source.id,
-                    relationship=ev["relationship"],
+                    evidence_relationship=ev["relationship"],
                     explanation=ev.get("explanation"),
                     relevance_score=ev.get("relevance_score", 0.9),
                     created_at=datetime.now(timezone.utc),
@@ -283,14 +283,8 @@ class InvestigationPipeline:
     # --- Main Pipeline Runners ---
 
     async def run_quick_scan(self, request: QuickScanRequest, db: AsyncSession) -> Investigation:
-        """Perform rapid 1-claim scan with 3-5 sources."""
+        """Perform rapid 1-claim scan with 3-5 live sources."""
         processed = await self._process_input(request, default_mode=InvestigationModeEnum.QUICK_SCAN.value)
-
-        # Check demo mode trigger if AI is unconfigured or demo case match
-        matched_demo = self._match_demo_case(processed.content)
-        if not settings.is_ai_configured and matched_demo:
-            logger.info("Using pre-stored demo case in quick scan (AI key not configured).")
-            return await self._populate_from_demo_data(matched_demo, processed.session_id, db)
 
         # 1. Create Investigation ORM
         inv_id = str(uuid.uuid4())
@@ -379,6 +373,20 @@ class InvestigationPipeline:
                         db.add(existing_src)
                         await db.flush()
 
+                    if src_res.published_date:
+                        db.add(
+                            TimelineEvent(
+                                id=str(uuid.uuid4()),
+                                investigation_id=inv_id,
+                                event_date=str(src_res.published_date)[:10],
+                                event_date_confidence="certain",
+                                event_description=f"{src_res.publisher or 'News source'}: {src_res.title}",
+                                source_id=existing_src.id,
+                                claim_id=db_claim.id,
+                                created_at=datetime.now(timezone.utc),
+                            )
+                        )
+
                     # Find matching evidence evaluation
                     matching_eval = next(
                         (i for i in ev.evidence_evaluations if i.source_url == src_res.url),
@@ -392,7 +400,7 @@ class InvestigationPipeline:
                         id=str(uuid.uuid4()),
                         claim_id=db_claim.id,
                         source_id=existing_src.id,
-                        relationship=relationship,
+                        evidence_relationship=relationship,
                         explanation=explanation,
                         relevance_score=score,
                         created_at=datetime.now(timezone.utc),
@@ -422,14 +430,8 @@ class InvestigationPipeline:
     async def run_deep_investigation(
         self, request: DeepInvestigationRequest, db: AsyncSession
     ) -> Investigation:
-        """Perform comprehensive multi-claim deep investigation."""
+        """Perform comprehensive multi-claim deep investigation using live evidence retrieval."""
         processed = await self._process_input(request, default_mode=InvestigationModeEnum.DEEP.value)
-
-        # Fallback to pre-stored demo case if demo condition met
-        matched_demo = self._match_demo_case(processed.content or processed.original_input)
-        if not settings.is_ai_configured and matched_demo:
-            logger.info("Using pre-stored demo case in deep scan (AI key not configured).")
-            return await self._populate_from_demo_data(matched_demo, processed.session_id, db)
 
         # 1. Create Investigation ORM
         inv_id = str(uuid.uuid4())
@@ -517,6 +519,20 @@ class InvestigationPipeline:
                         db.add(existing_src)
                         await db.flush()
 
+                    if src_res.published_date:
+                        db.add(
+                            TimelineEvent(
+                                id=str(uuid.uuid4()),
+                                investigation_id=inv_id,
+                                event_date=str(src_res.published_date)[:10],
+                                event_date_confidence="certain",
+                                event_description=f"{src_res.publisher or 'News source'}: {src_res.title}",
+                                source_id=existing_src.id,
+                                claim_id=db_claim.id,
+                                created_at=datetime.now(timezone.utc),
+                            )
+                        )
+
                     matching_eval = next(
                         (i for i in ev.evidence_evaluations if i.source_url == src_res.url),
                         None,
@@ -529,7 +545,7 @@ class InvestigationPipeline:
                         id=str(uuid.uuid4()),
                         claim_id=db_claim.id,
                         source_id=existing_src.id,
-                        relationship=relationship,
+                        evidence_relationship=relationship,
                         explanation=explanation,
                         relevance_score=score,
                         created_at=datetime.now(timezone.utc),

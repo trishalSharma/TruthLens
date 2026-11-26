@@ -172,6 +172,10 @@ class ClaimEvidence(Base):
     claim: Mapped["Claim"] = relationship("Claim", back_populates="evidence_links")
     source: Mapped["Source"] = relationship("Source", back_populates="claim_links", lazy="selectin")
 
+    @property
+    def relationship(self) -> str:
+        return self.evidence_relationship
+
     __table_args__ = (
         Index("ix_claim_source_pair", "claim_id", "source_id"),
     )

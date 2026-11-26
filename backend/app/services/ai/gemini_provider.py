@@ -290,24 +290,85 @@ Output valid JSON matching this schema:
             except Exception as e:
                 logger.error(f"Error parsing Gemini evaluate_evidence response: {e}")
 
-        # Heuristic fallback if AI is unconfigured or failed
+        # Lexical & signal-based evaluation on real retrieved sources when Gemini AI is not configured
+        stop_words = {
+            "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of",
+            "with", "by", "from", "is", "was", "are", "were", "be", "been", "has", "have",
+            "had", "that", "this", "it", "as", "its", "into", "over", "after", "more",
+            "than", "about", "new", "says", "said", "according", "will", "would", "can",
+        }
+        claim_tokens = {
+            w for w in re.findall(r"[a-z0-9]{3,}", claim.text.lower()) if w not in stop_words
+        }
+        refute_markers = (
+            "false", "hoax", "debunk", "myth", "misleading", "fake", "no evidence",
+            "refute", "disprove", "contrary", "fabricat", "unfounded", "baseless", "not true",
+        )
+
         evidence_items = []
-        for src in sources[:3]:
+        supports_count = 0
+        contradicts_count = 0
+
+        for src in sources[:6]:
+            title_text = src.get("title", "")
+            excerpt_text = src.get("excerpt", "")
+            publisher = src.get("publisher") or src.get("domain") or "Retrieved source"
+            combined = f"{title_text} {excerpt_text}".lower()
+            src_tokens = set(re.findall(r"[a-z0-9]{3,}", combined))
+            overlap = len(claim_tokens & src_tokens) / max(1, len(claim_tokens))
+            has_refute = any(marker in combined for marker in refute_markers)
+
+            if has_refute and overlap >= 0.15:
+                rel = RelationshipEnum.CONTRADICTS
+                contradicts_count += 1
+                expl = f"{publisher} ('{title_text[:80]}') includes refutation/debunking indicators relevant to this claim."
+                score = min(0.95, 0.55 + overlap * 0.4)
+            elif overlap >= 0.25:
+                rel = RelationshipEnum.SUPPORTS
+                supports_count += 1
+                expl = f"{publisher} ('{title_text[:80]}') corroborates key entities and terms in the claim (keyword match: {int(overlap * 100)}%)."
+                score = min(0.92, 0.5 + overlap * 0.45)
+            else:
+                rel = RelationshipEnum.PROVIDES_CONTEXT
+                expl = f"{publisher} ('{title_text[:80]}') provides related background news context."
+                score = max(0.45, 0.4 + overlap * 0.4)
+
             evidence_items.append(
                 ClaimEvidenceItem(
                     source_url=src.get("url", ""),
-                    relationship=RelationshipEnum.PROVIDES_CONTEXT,
-                    explanation=f"Source {src.get('title', '')} provides related background context.",
-                    relevance_score=0.75,
+                    relationship=rel,
+                    explanation=expl,
+                    relevance_score=round(score, 2),
                 )
             )
 
+        if contradicts_count > 0 and supports_count == 0:
+            finding_val = FindingEnum.CONTRADICTED
+            conf_val = ConfidenceEnum.MEDIUM if contradicts_count >= 2 else ConfidenceEnum.LOW
+            explanation = f"Retrieved {len(sources)} live source(s); {contradicts_count} contain refutation or debunking signals against the claim."
+        elif contradicts_count > 0 and supports_count > 0:
+            finding_val = FindingEnum.PARTIALLY_SUPPORTED
+            conf_val = ConfidenceEnum.LOW
+            explanation = f"Retrieved {len(sources)} live source(s) with mixed signals ({supports_count} corroborating, {contradicts_count} refuting/debunking)."
+        elif supports_count >= 2:
+            finding_val = FindingEnum.SUPPORTED
+            conf_val = ConfidenceEnum.MEDIUM
+            explanation = f"Retrieved {len(sources)} live news/web source(s); {supports_count} independent sources corroborate the claim's key details."
+        elif supports_count == 1:
+            finding_val = FindingEnum.PARTIALLY_SUPPORTED
+            conf_val = ConfidenceEnum.LOW
+            explanation = f"Retrieved {len(sources)} live source(s), with 1 source directly matching the claim's key terms."
+        else:
+            finding_val = FindingEnum.UNVERIFIED
+            conf_val = ConfidenceEnum.LOW
+            explanation = f"Retrieved {len(sources)} live source(s) for background context, but none provided strong direct corroboration or refutation."
+
         return EvaluationResult(
-            finding=FindingEnum.UNVERIFIED,
-            confidence=ConfidenceEnum.LOW,
-            explanation="External sources were retrieved, but autonomous verification requires an active AI engine.",
-            missing_context="AI engine evaluation inactive; human review recommended.",
-            contradictions_noted=None,
+            finding=finding_val,
+            confidence=conf_val,
+            explanation=explanation,
+            missing_context="Evaluated using live retrieved news/web sources with lexical matching (configure GEMINI_API_KEY in backend/.env for deep semantic AI reasoning).",
+            contradictions_noted=f"{contradicts_count} source(s) raised contradiction/debunking flags." if contradicts_count > 0 else None,
             evidence_evaluations=evidence_items,
         )
 
@@ -383,7 +444,7 @@ Return a valid JSON object:
 
         # Deterministic fallback based on claim findings
         findings_list = [c.get("finding") for c in claims if c.get("finding")]
-        if not findings_list:
+        if not findings_list or all(f == FindingEnum.UNVERIFIED.value for f in findings_list):
             fallback_finding = FindingEnum.UNVERIFIED
         elif any(f == FindingEnum.CONTRADICTED.value for f in findings_list):
             fallback_finding = FindingEnum.CONTRADICTED
@@ -394,11 +455,12 @@ Return a valid JSON object:
         else:
             fallback_finding = FindingEnum.PARTIALLY_SUPPORTED
 
+        claim_explanations = " ".join(c.get("explanation", "") for c in claims[:2] if c.get("explanation"))
         return SummaryData(
-            executive_summary=f"Investigation synthesized for '{title}'. Identified and evaluated {len(claims)} key claim(s).",
+            executive_summary=f"Live investigation completed for '{title}'. Evaluated {len(claims)} claim(s) against real-time retrieved news and web sources. {claim_explanations}".strip(),
             overall_finding=fallback_finding,
-            confidence_level=ConfidenceEnum.MEDIUM if claims else ConfidenceEnum.LOW,
-            limitations="Evidence synthesis generated under baseline heuristics. Verification should be checked against primary sources.",
+            confidence_level=ConfidenceEnum.MEDIUM if fallback_finding in (FindingEnum.SUPPORTED, FindingEnum.CONTRADICTED) else ConfidenceEnum.LOW,
+            limitations="Real-time news and web sources were retrieved live; semantic synthesis used lexical fallback because GEMINI_API_KEY is not configured.",
         )
 
     async def answer_followup(
